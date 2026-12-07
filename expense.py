@@ -131,6 +131,14 @@ class ExpenseAnalyzer:
     def by_month(self):
         return self.df.groupby(self.df["time"].dt.to_period("M"))["home"].sum()
 
+    def by_month_category(self):
+        """One row per (month, category): used for the stacked monthly bars."""
+        g = self.df.groupby([self.df["time"].dt.to_period("M").astype(str).rename("month"), "category"])["home"].sum()
+        return g.reset_index()
+
+    def period(self):
+        return self.df["time"].min().date(), self.df["time"].max().date()
+
     def by_day(self):
         return self.df.groupby("date")[["cny", "home"]].sum()
 
