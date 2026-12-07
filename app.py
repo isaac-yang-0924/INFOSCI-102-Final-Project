@@ -129,14 +129,24 @@ st.altair_chart(
 )
 
 st.subheader("Monthly Spending")
+# One fixed color per category, shared by the monthly bars and the pie chart below.
+CATEGORIES = list(Categorizer.RULES) + ["Other"]
+COLORS = dict(zip(CATEGORIES, ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2"]))
+
 month_df = an.by_month().rename(index=str).rename_axis("month").reset_index()
-bars = alt.Chart(month_df).mark_bar().encode(
+bars = alt.Chart(an.by_month_category()).mark_bar().encode(
     x=alt.X("month:N", axis=alt.Axis(labelAngle=0), title=None),  # horizontal labels
-    y=alt.Y("home:Q", scale=alt.Scale(domainMin=0), title=currency),  # y starts at 0
+    y=alt.Y("home:Q", scale=alt.Scale(domainMin=0), title=currency),  # stacked: one colored piece per category
+    color=alt.Color("category:N", scale=alt.Scale(domain=CATEGORIES, range=list(COLORS.values())), title="Category"),
 )
 month_df["label"] = [f"{symbol}{v:,.0f}" for v in month_df["home"]]  # e.g. ₩1,234,567
-totals = bars.mark_text(dy=-8).encode(text="label:N")  # the monthly total just above each bar
+totals = alt.Chart(month_df).mark_text(dy=-8).encode(  # the monthly total just above each bar
+    x="month:N", y="home:Q", text="label:N",
+)
 st.altair_chart(bars + totals, use_container_width=True)
 
 st.subheader("Spending by Category")
-st.pyplot(an.by_category().plot.pie(autopct="%1.0f%%", ylabel="").figure)
+start, end = an.period()
+st.caption(f"{start} ~ {end}")
+by_category = an.by_category()
+st.pyplot(by_category.plot.pie(autopct="%1.0f%%", ylabel="", colors=[COLORS[c] for c in by_category.index]).figure)
