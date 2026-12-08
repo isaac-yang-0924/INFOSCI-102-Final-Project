@@ -64,7 +64,7 @@ I used generative AI (Claude Code) substantially in this project.
 - Chose the problem and the target users, based on my own experience as an international student.
 - Decided what the app should do and how it should look, and asked for changes after trying it.
 - Switched the plan from a payment API to exported transaction files after finding that the APIs are only for merchant accounts.
-- Chose Streamlit as the visualization framework.
+- Chose Streamlit as the visualization framework after comparing with tkinter.
 - Designed the overall structure of the code.
 - Wrote the first draft of code by myself, assisted by Claude code once I face problems.
 
