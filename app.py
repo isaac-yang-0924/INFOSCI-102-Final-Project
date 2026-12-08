@@ -10,17 +10,9 @@ st.title("CNY Expense Analyzer")
 
 @st.cache_data  # download the list once, not on every widget click
 def get_currencies():
-    try:
-        info = ExchangeRate.currency_info()
-        info.pop("CNY")  # CNY is the base, not a target
-        return info
-    except OSError:  # offline: short list so the app still works
-        return {
-            "KRW": {"name": "South Korean Won", "symbol": "₩"},
-            "USD": {"name": "United States Dollar", "symbol": "$"},
-            "EUR": {"name": "Euro", "symbol": "€"},
-            "JPY": {"name": "Japanese Yen", "symbol": "¥"},
-        }
+    info = ExchangeRate.currency_info()
+    info.pop("CNY")  # CNY is the base, not a target
+    return info
 
 
 st.sidebar.header("Settings")
@@ -46,7 +38,7 @@ def picture_guide(title, images, key):
         next_col.button("▶", key=key + "_next", disabled=i == len(images) - 1, on_click=lambda: st.session_state.update({key: i + 1}))
 
 
-file = st.file_uploader("Upload your Transaction Record (.xlsx or .csv)", type=["xlsx", "csv"])
+file = st.file_uploader("Upload your Transaction Record (.xlsx or .csv)")  # no type= : we show our own error below
 if file is None:  # no bill yet: show the how-to guides, then stop here
     wechat_images = ["Wechat process/Wechat Guide 1.PNG", "Wechat process/Wechat Guide 2.PNG", "Wechat process/Wechat Guide 3.PNG"]
     picture_guide("How to download your Transaction Record from WeChat", wechat_images, "wechat_guide")
@@ -54,11 +46,15 @@ if file is None:  # no bill yet: show the how-to guides, then stop here
     picture_guide("How to download your Transaction Record from Alipay", alipay_images, "alipay_guide")
     st.stop()
 
-df = load_alipay_csv(file) if file.name.endswith(".csv") else load_wechat_excel(file)
+name = file.name.lower()  # so .CSV and .XLSX also work
+if not name.endswith((".csv", ".xlsx")):
+    st.error("Only .csv (Alipay) and .xlsx (WeChat) files are supported.")
+    st.stop()
+df = load_alipay_csv(file) if name.endswith(".csv") else load_wechat_excel(file)
 df = Categorizer().add_to(df)
 try:
     df = ExchangeRate(currency, fixed_date).add_to(df)
-except (OSError, ValueError) as e:  # offline, or no rate for this currency/date
+except ValueError as e:  # no rate for this currency/date
     st.error(f"Could not get the {currency} exchange rate: {e}")
     st.stop()
 an = ExpenseAnalyzer(df)
@@ -72,10 +68,24 @@ def total_box(label, amount, bg):
     )
 
 
+def pick_period(key):
+    """From/To date boxes. Returns an analyzer for only those days, or None if the dates are reversed."""
+    first_day, last_day = an.period()
+    from_col, to_col = st.columns(2)
+    from_date = from_col.date_input("From", first_day, min_value=first_day, max_value=last_day, key=key + "_from")
+    to_date = to_col.date_input("To", last_day, min_value=first_day, max_value=last_day, key=key + "_to")
+    if from_date > to_date:
+        st.error("'From' must be on or before 'To'.")
+        return None
+    return ExpenseAnalyzer(df[df["time"].dt.date.between(from_date, to_date)])
+
+
 st.subheader("Total Expense")
-left, right = st.columns(2)
-left.markdown(total_box("CNY", f"{an.total_cny():,.0f}", "#d93025"), unsafe_allow_html=True)
-right.markdown(total_box(currency, f"{an.total():,.0f}", "#1a73e8"), unsafe_allow_html=True)
+picked = pick_period("total")
+if picked:
+    left, right = st.columns(2)
+    left.markdown(total_box("CNY", f"{picked.total_cny():,.0f}", "#d93025"), unsafe_allow_html=True)
+    right.markdown(total_box(currency, f"{picked.total():,.0f}", "#1a73e8"), unsafe_allow_html=True)
 
 st.subheader("Calendar")
 by_day = an.by_day()  # one row per spending day: cny, home
@@ -146,7 +156,11 @@ totals = alt.Chart(month_df).mark_text(dy=-8).encode(  # the monthly total just 
 st.altair_chart(bars + totals, use_container_width=True)
 
 st.subheader("Spending by Category")
-start, end = an.period()
-st.caption(f"{start} ~ {end}")
-by_category = an.by_category()
-st.pyplot(by_category.plot.pie(autopct="%1.0f%%", ylabel="", colors=[COLORS[c] for c in by_category.index]).figure)
+picked = pick_period("category")
+if picked:
+    by_category = picked.by_category()
+    if by_category.empty:
+        st.info("No payments in this period.")
+    else:
+        pie = by_category.plot.pie(autopct="%1.0f%%", ylabel="", colors=[COLORS[c] for c in by_category.index])
+        st.pyplot(pie.figure, clear_figure=True)  # clear: otherwise the next pie is drawn over this one
